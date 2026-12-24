@@ -1,0 +1,78 @@
+name: nemochonk-crucible
+
+services:
+  crucible:
+    image: ${CRUCIBLE_IMAGE:-ghcr.io/jaedync/crucible-strix-halo:v0.57.0}
+    container_name: ${CRUCIBLE_CONTAINER_NAME:-nemochonk-crucible}
+
+    devices:
+      - /dev/kfd
+      - /dev/dri
+
+    group_add:
+      - keep-groups
+
+    ipc: host
+
+    security_opt:
+      - seccomp:unconfined
+
+    ulimits:
+      memlock: -1
+
+    ports:
+      - "${CRUCIBLE_HOST:-0.0.0.0}:${CRUCIBLE_API_PORT:-8732}:${CRUCIBLE_API_PORT:-8732}"
+
+    environment:
+      CRUCIBLE_API_PORT: ${CRUCIBLE_API_PORT:-8732}
+      CRUCIBLE_MODEL_ID: ${CRUCIBLE_MODEL_ID:-Mistral-5-Nano}
+      CRUCIBLE_CTX: ${CRUCIBLE_CTX:-262144}
+      CRUCIBLE_SLOTS: ${CRUCIBLE_SLOTS:-2}
+      CRUCIBLE_LOOKUP: ${CRUCIBLE_LOOKUP:-7}
+      CRUCIBLE_VISION: ${CRUCIBLE_VISION:-1}
+      CRUCIBLE_STATE_DISK_GIB: ${CRUCIBLE_STATE_DISK_GIB:-64}
+      CRUCIBLE_CONVERSATION_CACHE_MIB: ${CRUCIBLE_CONVERSATION_CACHE_MIB:-4096}
+      CRUCIBLE_DRAFT_OVERLAY: ${CRUCIBLE_DRAFT_OVERLAY:-drafters/c4-mtp-d5-s125.safetensors}
+      CRUCIBLE_DRAFT_OVERLAY_SHA256: ${CRUCIBLE_DRAFT_OVERLAY_SHA256:-bf401d55587c730d04a89aadeac1d36f96f7ec5501fdc7395885f8bb63069132}
+      CRUCIBLE_DEFAULT_THINKING: ${CRUCIBLE_DEFAULT_THINKING:-on}
+      CRUCIBLE_TEMPERATURE: ${CRUCIBLE_TEMPERATURE:-1.0}
+      CRUCIBLE_TOP_P: ${CRUCIBLE_TOP_P:-1.0}
+      CRUCIBLE_TOP_K: ${CRUCIBLE_TOP_K:-0}
+      CRUCIBLE_MIN_P: ${CRUCIBLE_MIN_P:-0.005}
+      CRUCIBLE_ABLATE: ${CRUCIBLE_ABLATE:-}
+      CRUCIBLE_ABLATE_MODE: ${CRUCIBLE_ABLATE_MODE:-request}
+      CRUCIBLE_EXTRA_ARGS: ${CRUCIBLE_EXTRA_ARGS:-}
+
+    volumes:
+      - ${CRUCIBLE_MODELS_DIR:-/home/byspy/bosgame-ai/models/crucible}:/models:ro
+      - ${CRUCIBLE_CACHE_DIR_HOST:-./cache}:/cache:rw
+      - ./scripts/entrypoint.sh:/usr/local/bin/entrypoint.sh:ro
+
+    entrypoint: ["/usr/local/bin/entrypoint.sh"]
+
+    healthcheck:
+      test: ["CMD-SHELL", "python3 -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:${CRUCIBLE_API_PORT:-8732}/health', timeout=5)\""]
+      interval: 10s
+      timeout: 15s
+      retries: 36
+      start_period: 5m
+
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  webui:
+    image: docker.io/library/nginx:alpine
+    container_name: ${CRUCIBLE_WEBUI_CONTAINER_NAME:-nemochonk-crucible-webui}
+    depends_on:
+      crucible:
+        condition: service_healthy
+    environment:
+      NGINX_ENTRYPOINT_LOCAL_RESOLVERS: "1"
+      NGINX_ENVSUBST_FILTER: "NGINX_LOCAL_RESOLVERS|CRUCIBLE_API_PORT"
+      CRUCIBLE_API_PORT: ${CRUCIBLE_API_PORT:-8732}
+    volumes:
+      - ./webui/html:/usr/share/nginx/html:ro
+      - ./webui/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+    ports:
+      - "${CRUCIBLE_HOST:-0.0.0.0}:${CRUCIBLE_WEBUI_PORT:-3006}:80"
+    restart: unless-stopped
