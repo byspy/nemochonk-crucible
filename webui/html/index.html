@@ -88,6 +88,10 @@
 					// parameters (backend_sampling, reasoning_control, etc.) never fail.
 					(function () {
 						const origFetch = window.fetch.bind(window);
+						const storageKey = "crucible_selected_model";
+						let selectedModel = "";
+						try { selectedModel = localStorage.getItem(storageKey) || ""; } catch (_) {}
+
 						const allowedKeys = new Set([
 							"model",
 							"messages",
@@ -123,12 +127,50 @@
 										for (const k of Object.keys(body)) {
 											if (allowedKeys.has(k)) clean[k] = body[k];
 										}
+										if (selectedModel) clean.model = selectedModel;
 										init = Object.assign({}, init, { body: JSON.stringify(clean) });
 									}
 								}
 							} catch (_) {}
 							return origFetch(input, init);
 						};
+
+						function mountModelSelector() {
+							if (document.getElementById("crucible-model-select")) return;
+							origFetch("./v1/models")
+								.then((r) => r.ok ? r.json() : null)
+								.then((data) => {
+									const models = (data && Array.isArray(data.data)) ? data.data.map((m) => m.id).filter(Boolean) : [];
+									if (!models.length) return;
+									if (!models.includes(selectedModel)) {
+										selectedModel = models[0];
+										try { localStorage.setItem(storageKey, selectedModel); } catch (_) {}
+									}
+									const sel = document.createElement("select");
+									sel.id = "crucible-model-select";
+									sel.title = "Seleziona modello Crucible (Stock / -prime)";
+									sel.style.cssText = "position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:9999;background:rgba(24,24,27,0.88);color:#f4f4f5;border:1px solid rgba(255,255,255,0.18);border-radius:9999px;padding:4px 12px;font-size:12px;font-family:system-ui,sans-serif;backdrop-filter:blur(8px);cursor:pointer;outline:none;";
+									for (const id of models) {
+										const opt = document.createElement("option");
+										opt.value = id;
+										opt.textContent = id;
+										if (id === selectedModel) opt.selected = true;
+										sel.appendChild(opt);
+									}
+									sel.addEventListener("change", () => {
+										selectedModel = sel.value;
+										try { localStorage.setItem(storageKey, selectedModel); } catch (_) {}
+									});
+									document.body.appendChild(sel);
+								})
+								.catch(() => {});
+						}
+
+						if (document.readyState !== "loading") {
+							mountModelSelector();
+						} else {
+							document.addEventListener("DOMContentLoaded", mountModelSelector);
+						}
 					})();
 
 					import("./_app/immutable/bundle.DFaspfDW.js").then((app) => {
