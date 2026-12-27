@@ -2,7 +2,7 @@
 export
 
 COMPOSE ?= podman compose
-IMAGE ?= ghcr.io/jaedync/crucible-strix-halo:v0.59.1
+IMAGE ?= ghcr.io/jaedync/crucible-strix-halo:v0.60.0
 
 .PHONY: init pull update download-check download download-verify download-ablate \
         up down restart stop start logs logs-crucible logs-webui status health models bench chat help
@@ -73,7 +73,7 @@ chat:
 	@python3 tools/chat.py
 
 help:
-	@echo "Comandi disponibili (Mistral 5 Nano — Crucible v0.59.1):"
+	@echo "Comandi disponibili (Mistral 5 Nano — Crucible v0.60.0):"
 	@echo "  make init             - Crea .env da .env.example e prepara le cartelle"
 	@echo "  make download-check   - Dry-run elenco file HF (~59 GB) usando HF_TOKEN_FILE"
 	@echo "  make download         - Scarica i pesi via IPv4 con resume e verifica SHA-256"

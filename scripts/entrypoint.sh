@@ -79,7 +79,7 @@ fi
 mkdir -p /cache
 
 echo "=========================================================================="
-echo " Mistral 5 Nano (NemoChonk-95B) — Crucible Ufficiale v0.59.1 (gfx1151)"
+echo " Mistral 5 Nano (NemoChonk-95B) — Crucible Ufficiale v0.60.0 (gfx1151)"
 echo " Modello       : ${MODEL_DIR} (id=${CRUCIBLE_MODEL_ID:-Mistral-5-Nano})"
 echo " Vision        : ${VISION_DESC}"
 echo " Contesto/Slot : ctx=${CRUCIBLE_CTX:-262144} | streams=${CRUCIBLE_SLOTS:-2} | lookup=${CRUCIBLE_LOOKUP:-7}"
