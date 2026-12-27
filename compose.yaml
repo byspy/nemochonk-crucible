@@ -2,7 +2,7 @@ name: nemochonk-crucible
 
 services:
   crucible:
-    image: ${CRUCIBLE_IMAGE:-ghcr.io/jaedync/crucible-strix-halo:v0.60.0}
+    image: ${CRUCIBLE_IMAGE:-ghcr.io/jaedync/crucible-strix-halo:v0.61.0}
     container_name: ${CRUCIBLE_CONTAINER_NAME:-nemochonk-crucible}
 
     devices:
