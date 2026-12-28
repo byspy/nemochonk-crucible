@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Benchmark reale per Mistral 5 Nano su Crucible: TTFT, Prefill (Cold/Warm) e Decode."""
+"""Benchmark per Mistral 5 Nano su Crucible allineato al metodo ufficiale (16K Prefill + C=1 512-tok Decode)."""
 
 import argparse
 import json
@@ -20,7 +20,7 @@ FILLER = (
 )
 
 
-def stream_chat(base_url: str, model: str, messages: list[dict], max_tokens: int = 256, temperature: float = 0.7) -> dict:
+def stream_chat(base_url: str, model: str, messages: list[dict], max_tokens: int = 512, temperature: float = 0.7) -> dict:
     body = {
         "model": model,
         "messages": messages,
@@ -79,7 +79,7 @@ def stream_chat(base_url: str, model: str, messages: list[dict], max_tokens: int
     }
 
 
-def print_row(label: str, res: dict) -> None:
+def print_row(label: str, res: dict, show_decode: bool = True) -> None:
     tm = res["timings"]
     us = res["usage"]
     n_cached = tm.get("cache_n") or ((us.get("prompt_tokens_details") or {}).get("cached_tokens", 0))
@@ -97,17 +97,18 @@ def print_row(label: str, res: dict) -> None:
     print(f"  • TTFT (1° tok) : {res['ttft_s'] * 1000.0:,.0f} ms ({res['ttft_s']:.2f} s)")
     if n_prefill > 0:
         print(f"  • Prefill Speed : {prefill_tps:,.1f} tok/s ({prompt_ms:.0f} ms)")
-    print(f"  • Decode Speed  : {decode_tps:,.2f} tok/s ({n_gen} token in {predicted_ms / 1000:.2f} s)")
-    if res["chunks"] > 0 and n_gen > res["chunks"]:
-        print(f"  • Speculazione  : {n_gen / res['chunks']:.2f} tok/passo ({res['chunks']} pacchetti MTP)")
+    if show_decode:
+        print(f"  • Decode Speed  : {decode_tps:,.2f} tok/s ({n_gen} token in {predicted_ms / 1000:.2f} s)")
+        if res["chunks"] > 0 and n_gen > res["chunks"]:
+            print(f"  • Speculazione  : {n_gen / res['chunks']:.2f} tok/passo ({res['chunks']} pacchetti MTP)")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Benchmark reale Mistral 5 Nano (Crucible)")
+    parser = argparse.ArgumentParser(description="Benchmark Mistral 5 Nano (Crucible, metodo ufficiale)")
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--model", default=DEFAULT_MODEL)
     parser.add_argument("--prompt-tokens", type=int, default=16384)
-    parser.add_argument("--gen-tokens", type=int, default=256)
+    parser.add_argument("--gen-tokens", type=int, default=512)
     args = parser.parse_args()
 
     print("=" * 72)
@@ -119,28 +120,52 @@ def main() -> None:
     base_context = f"[Session ID: {unique_id}]\n" + (FILLER * repeats)
 
     messages_cold = [
-        {"role": "user", "content": base_context + "\nRiassumi in 3 righe i concetti chiave e scrivi una funzione Python di esempio."}
+        {"role": "user", "content": base_context + "\nRiassumi in una frase."}
     ]
 
-    print("\n[1/3] Esecuzione Test 1: PREFILL A FREDDO (0% Cache) + DECODE (Sampled T=0.7)...")
-    res_cold = stream_chat(args.url, args.model, messages_cold, max_tokens=args.gen_tokens, temperature=0.7)
-    print_row("TEST 1 — COLD PREFILL + SAMPLED DECODE (Temp 0.7)", res_cold)
+    print("\n[1/4] Test 1: COLD 16K PREFILL (0% Cache)...")
+    res_cold = stream_chat(args.url, args.model, messages_cold, max_tokens=16, temperature=0.0)
+    print_row("TEST 1 — COLD 16K PREFILL (Rif. ufficiale: ~3.472 tok/s su performance)", res_cold, show_decode=False)
 
-    print("\n[2/3] Esecuzione Test 2: PROMPT IN CACHE (WARM ~99% Hit) + SAMPLED DECODE (Temp 0.7)...")
+    print("\n[2/4] Test 2: WARM 16K CACHE HIT (~99% Hit)...")
     messages_warm = messages_cold + [
-        {"role": "assistant", "content": "Ecco il riassunto e la funzione Python richiesta."},
-        {"role": "user", "content": "Ottimo! Ora scrivi una classe Python completa per gestire una cache LRU con commenti e test unitari."},
+        {"role": "assistant", "content": "Architettura UMA Strix Halo con CPU e GPU su bus LPDDR5X condiviso."},
+        {"role": "user", "content": "Elenca 3 vantaggi chiave in una riga."},
     ]
-    res_warm = stream_chat(args.url, args.model, messages_warm, max_tokens=args.gen_tokens, temperature=0.7)
-    print_row("TEST 2 — WARM CACHE HIT + SAMPLED DECODE (Temp 0.7)", res_warm)
+    res_warm = stream_chat(args.url, args.model, messages_warm, max_tokens=32, temperature=0.0)
+    print_row("TEST 2 — WARM 16K CACHE HIT", res_warm, show_decode=False)
 
-    print("\n[3/3] Esecuzione Test 3: PROMPT IN CACHE (WARM ~99% Hit) + GREEDY DECODE (Temp 0.0)...")
-    messages_greedy = messages_warm + [
-        {"role": "assistant", "content": "Ecco la classe LRUCache richiesta."},
-        {"role": "user", "content": "Progetta una pagina HTML5 con CSS moderno e JavaScript che mostri una dashboard interattiva con grafici SVG."},
-    ]
-    res_greedy = stream_chat(args.url, args.model, messages_greedy, max_tokens=args.gen_tokens, temperature=0.0)
-    print_row("TEST 3 — WARM CACHE HIT + GREEDY DECODE (Temp 0.0)", res_greedy)
+    print(f"\n[3/4] Test 3: DECODE C=1 SAMPLED ({args.gen_tokens} token Python coding, T=0.7)...")
+    res_dec_sampled = stream_chat(
+        args.url,
+        args.model,
+        [{
+            "role": "user",
+            "content": (
+                f"[Run {unique_id}] Write a complete, well-commented Python thread-safe LRU cache class "
+                "using OrderedDict with TTL expiration, stats tracking (hits/misses), and unit tests."
+            ),
+        }],
+        max_tokens=args.gen_tokens,
+        temperature=0.7,
+    )
+    print_row(f"TEST 3 — DECODE C=1 SAMPLED T=0.7 ({args.gen_tokens} tok, rif.: ~85-93 tok/s)", res_dec_sampled)
+
+    print(f"\n[4/4] Test 4: DECODE C=1 GREEDY ({args.gen_tokens} token Python algorithm, T=0.0)...")
+    res_dec_greedy = stream_chat(
+        args.url,
+        args.model,
+        [{
+            "role": "user",
+            "content": (
+                f"[Run {unique_id}] Implement an async Python rate limiter using token bucket algorithm "
+                "with per-key buckets, cleanup task, and pytest async tests."
+            ),
+        }],
+        max_tokens=args.gen_tokens,
+        temperature=0.0,
+    )
+    print_row(f"TEST 4 — DECODE C=1 GREEDY T=0.0 ({args.gen_tokens} tok, rif.: ~92-97 tok/s)", res_dec_greedy)
 
     print("\n" + "=" * 72)
     print("✅ Benchmark completato!")
