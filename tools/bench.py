@@ -106,7 +106,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Benchmark reale Mistral 5 Nano (Crucible)")
     parser.add_argument("--url", default=DEFAULT_URL)
     parser.add_argument("--model", default=DEFAULT_MODEL)
-    parser.add_argument("--prompt-tokens", type=int, default=4096)
+    parser.add_argument("--prompt-tokens", type=int, default=16384)
     parser.add_argument("--gen-tokens", type=int, default=256)
     args = parser.parse_args()
 
@@ -115,7 +115,7 @@ def main() -> None:
     print("=" * 72)
 
     unique_id = str(uuid.uuid4())
-    repeats = max(1, args.prompt_tokens // 64)
+    repeats = max(1, args.prompt_tokens // 79)
     base_context = f"[Session ID: {unique_id}]\n" + (FILLER * repeats)
 
     messages_cold = [
